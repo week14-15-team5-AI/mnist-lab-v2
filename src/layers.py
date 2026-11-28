@@ -34,8 +34,10 @@ class Affine:
         self.W = W
         self.b = b
         self.x = None
+        # 행렬W가 있을때 그 가중치에 대한 기울기나 모멘텀 값을 저장할 빈 공간을 만들어두기
         self.dW = np.zeros_like(W)
         self.db = np.zeros_like(b)
+        #shape = None
 
     def forward(self, x):
         """
@@ -50,7 +52,10 @@ class Affine:
         """
         # TODO 1: backward에서 다시 써야 하므로 입력 x를 self.x에 저장하세요.
         # TODO 2: x @ W + b 를 계산해 반환하세요. b는 broadcasting으로 모든 행에 더해집니다.
-        raise NotImplementedError("Affine.forward를 구현하세요.")
+        self.x = x
+        out = x @ self.W + self.b
+
+        return out
 
     def backward(self, dout):
         """
@@ -61,17 +66,28 @@ class Affine:
             dx: (batch_size, input_dim) 이 층의 입력에 대한 gradient
 
         Side effects:
-            self.dW: W와 같은 shape
-            self.db: b와 같은 shape
+            self.dW: W와 같은 shape W (784, 128)
+            self.db: b와 같은 shape b (128,)
 
         확인용 규칙:
             dW.shape == W.shape, db.shape == b.shape, dx.shape == x.shape
         """
         # TODO 1: self.dW를 계산하세요. forward에서 저장한 x와 dout을 사용합니다.
         # TODO 2: self.db를 계산하세요. bias는 batch의 모든 샘플에 더해졌으므로
-        #         gradient는 batch 방향으로 합쳐야 합니다.
+        #         gradient(기울기)는 batch 방향으로 합쳐야 합니다.
         # TODO 3: dx를 계산해 반환하세요.
-        raise NotImplementedError("Affine.backward를 구현하세요.")
+        #bias(편향)선형 변환 y = x @ w + b에서 더해주는 상수항 b =128
+        #dout 순전파의 출력 d+out에 대한 기울기 = 손실에 대한 기울기
+        #샘플:데이터 한건 x의 한행이 샘플 1개
+        #axis (축)연산을 수행할 축을 지정하는 인자 axis=0 첫번째 축 (행방향)을 따라 더함 위에서 아래로 합쳐서 열마다 하나씩 결과가 나옴 
+        #axis=1 두번째 축(열방향)을 따라 더함 왼쪽에서 오른쪽으로 합쳐서 행마다 하나씩 결과 나옴
+        #batch=데이터를 한번에 묶어서 처리하는 단위 샘플 100개를 한번에 넣으면 배치 사이즈가 100
+        
+        self.dW = np.dot(self.x.T,dout) #입력값과 기울기
+        self.db = np.sum(dout,axis=0) #기울기 ,축
+        self.dx = np.dot(dout,self.W.T) #x에 대한 손실의 기울기
+
+        return self.dx
 
 
 class BatchNorm:
