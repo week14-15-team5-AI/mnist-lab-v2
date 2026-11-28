@@ -51,10 +51,29 @@ class SoftmaxWithLoss:
         """
         # TODO: 위 1~4 순서대로 구현하세요.
 
-        new_logits = logits.sum(axis=1, keepdims=True)
+        logits_max = np.max(logits, axis=1, keepdims=True)
+        shifted_logits = logits - logits_max
 
+        exp_logits = np.exp(shifted_logits)
+        exp_logits_sum = exp_logits.sum(axis=1, keepdims=True)
         
-        
+        self.y_prob = exp_logits / exp_logits_sum
+
+        self.y_true = y_true
+
+        batch_size = logits.shape[0]
+
+        img_prob = self.y_prob[np.arange(batch_size), y_true]
+
+        clipped_prob = np.clip(img_prob, 1e-7, 1.0)
+
+        log_prob = np.log(clipped_prob)
+
+        mean_log_prob = np.mean(log_prob)
+
+        cross_entropy = mean_log_prob * (-1)
+
+        return cross_entropy
 
 
 #        raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
