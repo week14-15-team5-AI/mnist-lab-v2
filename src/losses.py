@@ -20,10 +20,11 @@ class SoftmaxWithLoss:
     forward는 모델이 낸 logits와 정답 레이블을 함께 받아 손실 하나(스칼라)를 반환합니다.
     backward는 인자를 받지 않습니다. forward에서 저장해 둔 확률과 정답만으로 gradient를
     만들 수 있기 때문입니다.
+    소프트 맥스 -> 교차엔트로피
     """
 
     def __init__(self):
-        self.y_prob = None
+        self.y_prob = None #소프트 맥스 확률 저장공간
         self.y_true = None
 
     def forward(self, logits, y_true):
@@ -38,8 +39,14 @@ class SoftmaxWithLoss:
         구현 순서:
             1) 수치 안정성을 위해 각 행에서 그 행의 최댓값을 뺍니다.
                (그래도 softmax 결과는 수학적으로 동일합니다. 왜 그런지 생각해 보세요.)
+
+               소프트 맥스는 지수함수를 사용해서 쉽게 그냥 큰값을 내뱉음 그래서 오버플로가 일어나는데 너무 큰값을 나누면
+               수치가 불안정해지고 양쪽에 같은수를 곱해버리니 똑같은 수가 나오는데 일반적으로 퍼셉트론에서
+               뉴런의 입력이 둘중 큰값이 다음층으로 넘어가야되는데 값이 같아버리면 문제가 생긴다 라고 생각
+
             2) exp를 취하고 행 방향 합으로 나눠 확률을 만듭니다. 각 행의 합은 1이 됩니다.
             3) 확률을 self.y_prob에, 정답을 self.y_true에 저장합니다. backward에서 씁니다.
+
             4) 정답 클래스 확률의 log를 취해 부호를 바꾸고 batch 평균을 냅니다.
                log(0)을 피하려면 np.clip(확률, 1e-7, 1.0)처럼 아주 작은 하한을 둡니다.
                주의: log(확률 + 1e-7)처럼 더하는 방식은 backward 식과 미세하게 달라져
@@ -50,6 +57,25 @@ class SoftmaxWithLoss:
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
         # TODO: 위 1~4 순서대로 구현하세요.
+        # 소프트 맥스 각 행 최대값 빼기 함수
+        def softmax(logits):
+            c = np.max(logits,axis = 1,keepdims = True)
+            exp_logi = np.exp(logits-c)
+            sum_exp_logi = np.sum(exp_logi,axis = 1,keepdims = True)
+            y = exp_logi / sum_exp_logi
+
+            return y
+        
+        y_prob = softmax(logits)
+        batch_size = y_true.shape[0] #개수만 뽑아냄
+
+        self.y_prob = y_prob
+        self.y_true = y_true
+        answer = y_prob[np.arange(batch_size), y_true]
+        clipped = np.clip(answer, 1e-7, 1.0)
+
+        return -np.mean(np.log(clipped)) #mean 평균 함수
+        
         raise NotImplementedError("SoftmaxWithLoss.forward를 구현하세요.")
 
     def backward(self):
@@ -69,4 +95,9 @@ class SoftmaxWithLoss:
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
         # TODO: 위 1~3 순서대로 구현하세요.
+        t_a = self.y_prob.copy() # 1번
+        batch_size = self.y_true.shape[0]
+        t_a[np.arange(batch_size), self.y_true] -= 1 #정답 클래스확률
+        dx = t_a / batch_size
+        return dx
         raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
