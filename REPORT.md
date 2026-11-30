@@ -99,25 +99,45 @@ before train  : [3 2 2 3 2 2 2 2 1 0]
 after train   : [7 2 1 0 4 1 4 9 6 9]
 ```
 
-테스트 데이터 앞 10개 기준으로, 학습 전에는 대부분을 2로 예측해 1개만 맞혔지만 학습 후에는 9개를 맞혔습니다. 남은 1개는 정답 5를 6으로 예측했습니다.
+테스트 데이터 앞 10개 기준으로, 학습 전에는 대부분을 2로 예측해 1개만 맞혔지만 학습 후에는 9개를 맞혔습니다. 남은 1개는 정답 5를 6으로 예측했습니다. 이 오답은 모델 구현의 문제라기보다 사람도 판독하기 어려운 모호한 샘플이라고 판단했습니다. 이런 샘플을 학습셋에서 빼고 깔끔한 글씨만 남기면 학습 점수는 부풀려질 수 있지만, 손대지 않은 테스트셋으로 잰 점수는 실력을 그대로 보여주므로 데이터는 수정하지 않았습니다.
+
+![오답 샘플(#8, 정답 5 / 예측 6)과 전형적인 5·6 비교](images/wrong_5_as_6.png)
 
 ## 5. 오류와 해결 과정
 
-| 증상 | 처음 세운 가설 | 확인한 최소 입력 | 실제 원인 | 수정 후 검증 |
-| --- | --- | --- | --- | --- |
-| softmax 확률의 각 행 합이 1이 되지 않음 | `np.sum(exp)`이 배열 **전체**를 더해서 행마다 나눠지지 않음 | `(B, 10)` logits, `axis=1`만 준 합의 shape가 `(B,)` | `axis=1`만 주면 `(B,)`가 되어 `(B, 10)`과 broadcasting 방향이 맞지 않음 | `max`·`sum` 모두 `axis=1, keepdims=True` → `(B, 1)`, `TestSoftmaxWithLossForward` 통과 |
-| `SoftmaxWithLoss.backward` 테스트 5개 실패 | 정수 레이블을 one-hot으로 따로 만들어야 함 | 레이블 `[2, 0, 7, 4]` | `- 1.0`이 정답 칸이 아닌 모든 칸에서 1을 뺌. `t_a = self.y_prob`는 복사가 아니라 같은 배열을 가리켜 `self.y_prob`까지 바뀜 | `t_a = self.y_prob.copy()` → `t_a[np.arange(B), y_true] -= 1` → `/ B`, backward 테스트와 gradient check 통과 |
+팀원 세 명이 각자 구현하면서 만난 오류를 모았습니다.
+
+| 팀원 | 증상 | 처음 세운 가설·시도 | 확인한 최소 입력 또는 상황 | 실제 원인 | 수정 후 검증 |
+| --- | --- | --- | --- | --- | --- |
+| YSB | softmax 확률의 각 행 합이 1이 되지 않음 | `np.sum(exp)`이 배열 **전체**를 더해서 행마다 나눠지지 않음 | `(B, 10)` logits, `axis=1`만 준 합의 shape가 `(B,)` | `axis=1`만 주면 `(B,)`가 되어 `(B, 10)`과 broadcasting 방향이 맞지 않음 | `max`·`sum` 모두 `axis=1, keepdims=True` → `(B, 1)`, `TestSoftmaxWithLossForward` 통과 |
+| YSB | `SoftmaxWithLoss.backward` 테스트 5개 실패 | 정수 레이블을 one-hot으로 따로 만들어야 함 | 레이블 `[2, 0, 7, 4]` | `- 1.0`이 정답 칸이 아닌 모든 칸에서 1을 뺌. `t_a = self.y_prob`는 복사가 아니라 같은 배열을 가리켜 `self.y_prob`까지 바뀜 | `t_a = self.y_prob.copy()` → `t_a[np.arange(B), y_true] -= 1` → `/ B`, backward 테스트와 gradient check 통과 |
+| YYJ | Affine 계산에서 곱셈 연산 구분이 필요함 | `x * W` 사용 | 입력과 가중치 shape | `*`는 원소별 곱이고 Affine은 행렬 곱이 필요함 | `@` 사용 후 forward 테스트 4개 통과 |
+| YYJ | SGD에서 두 대입 방식의 차이가 불분명함 | `params[key] = params[key] - ...`와 `-=`가 같아 보임 | params와 Affine이 배열을 공유하는 상황 | 새 배열을 대입하면 계층은 기존 배열을 계속 참조함 | `-=`로 제자리 갱신, Day 3 테스트 10개 통과 |
+| JHJ | `dot() missing argument 'b'` | `np.dot(x @ W + b)`로 행렬곱을 감쌈 | Affine forward 호출 | `@`가 이미 행렬곱을 수행하므로 `np.dot`에 인자가 하나만 들어감. 메시지의 `b`는 편향이 아니라 함수 인자 이름. `db`도 `np.dot`이 아니라 합계가 필요 | `x @ W + b`, `db = dout.sum(axis=0)`으로 수정 후 Affine 테스트 통과 |
+| JHJ | `dx` 값이 틀림 (shape는 맞음) | `dx = dout @ dW.T` | Affine backward | 입력 gradient에 `dW`를 사용함 | `dx = dout @ W.T`로 수정. shape가 맞아도 값이 틀릴 수 있음을 확인 |
+| JHJ | `arange: ... tuple` 에러 | `np.arange(y_prob.shape)` | SoftmaxWithLoss backward | shape 튜플 전체를 길이로 넘김 | 샘플 수인 `y_prob.shape[0]` 사용 |
+| JHJ | 학습 루프 연결 오류 | — | `train()` 한 미니배치 | `x_train`과 `x_batch`, `model.backward`와 `criterion.backward`를 혼동하고 `optimizer.update`를 호출하지 않고 대입함 | 함수 호출 `f(...)`와 변수 대입 `f = ...`을 구분해 수정, Smoke 테스트 통과 |
 
 ## 6. 참고와 AI 사용 기록
 
-| 출처 | 질문·참고 내용 | 내가 먼저 시도한 것 | 직접 검증한 방법 |
+| 출처 | 질문·참고 내용 | 먼저 시도한 것 | 직접 검증한 방법 |
 | --- | --- | --- | --- |
-| 교재: 밑바닥부터 시작하는 딥러닝 | 3.5 소프트맥스, 4장 손실 함수·수치 미분, 5장 오차역전파법(ReLU, Affine/Softmax 계층), 6.1.2 SGD | 교재를 공부하며 forward·backward·SGD·`train()`을 직접 구현 | 각 Day 테스트와 gradient check 통과, 전체 36 passed |
+| 교재: 밑바닥부터 시작하는 딥러닝 1 | 3.5 소프트맥스, 4장 손실 함수·수치 미분, 5장 오차역전파법(ReLU, Affine/Softmax 계층), 6.1.2 SGD | 교재를 공부하며 forward·backward·SGD·`train()`을 직접 구현 | 각 Day 테스트와 gradient check 통과, 전체 36 passed |
 | 블로그: [수치해석] 7. 수치미분 3 - 중앙차분법 | 중앙차분 공식, 전진차분과의 차이 | 교재로 수치 미분 학습 | `gradient_check`의 `(loss(+eps) − loss(−eps)) / (2 * eps)`가 같은 공식임을 확인 |
 | AI (Claude) | 구현에 필요한 내용이 교재 어디에 있는지 위치 찾기, `network.py`에서 레이어들이 어떻게 연결되는지 이해, 부족한 수학 지식(미분 등) 참고 | 교재와 과제 코드를 먼저 읽고 직접 구현 시도 | 이해한 내용을 직접 구현한 뒤 테스트 통과로 확인 |
+| AI (Codex) | shape, 행렬 곱, mask, softmax, 역전파, SGD와 학습 루프 | Day 1~3 구현과 계산을 직접 시도한 뒤 리팩토링 | Day 2 selfcheck, Day 3 및 전체 테스트, gradient check |
 
 ## 7. 회고
 
-- 이제 코드와 shape으로 설명할 수 있는 개념: Affine의 `dW = x.T @ dout`, `dx = dout @ W.T`, `db = sum(axis=0)`을 shape만으로 유도하는 방법. softmax의 max-shift가 확률은 그대로 두고 overflow만 막는 이유. softmax+CE의 기울기 `(확률 − one-hot) / B`. SGD에서 제자리 갱신이 필요한 이유와 Forward → Loss → Backward → Update 순서
-- 아직 설명하기 어려운 개념: `ReLU.backward`가 넘어온 `dout`을 제자리에서 수정하는데, `dout`을 다른 곳에서 다시 쓰면 값이 바뀔 수 있어 `copy()`가 필요한지. loss가 줄어도 일반화 성능까지 보장되지 않는 이유
-- 다시 구현한다면 먼저 확인할 것: 행 단위 계산에서 `axis`와 `keepdims`로 shape가 `(B, 1)`인지. `=`가 복사가 아니라 같은 배열을 가리킨다는 점(`copy()` 필요 여부). shape가 같아 에러가 나지 않는 인자(`logits` vs `gradient`)를 제대로 넘겼는지
+- 이제 코드와 shape으로 설명할 수 있는 개념
+  - Affine의 `dW = x.T @ dout`, `dx = dout @ W.T`, `db = sum(axis=0)`을 shape만으로 유도하는 방법
+  - loss에서 시작해 Affine2 → ReLU → Affine1 순서로 gradient가 전달되는 과정과 ReLU mask의 역할
+  - softmax의 max-shift가 확률은 그대로 두고 overflow만 막는 이유, softmax+CE의 기울기 `(확률 − one-hot) / B`
+  - SGD에서 제자리 갱신이 필요한 이유와 Forward → Loss → Backward → Update 순서
+- 아직 설명하기 어려운 개념
+  - `ReLU.backward`가 넘어온 `dout`을 제자리에서 수정하는데, `dout`을 다른 곳에서 다시 쓰면 값이 바뀔 수 있어 `copy()`가 필요한지
+  - loss가 줄어도 일반화 성능까지 보장되지 않는 이유
+- 다시 구현한다면 먼저 확인할 것
+  - 작은 배열로 값과 shape를 먼저 계산하고, 단위 테스트와 gradient check로 기울기를 확인
+  - 행 단위 계산에서 `axis`와 `keepdims`로 shape가 `(B, 1)`인지, `.shape`와 `.shape[0]`의 차이
+  - shape가 같아 에러가 나지 않는 인자(`logits` vs `gradient`, `W` vs `dW`)를 제대로 넘겼는지
