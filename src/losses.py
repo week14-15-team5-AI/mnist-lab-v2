@@ -23,13 +23,14 @@ class SoftmaxWithLoss:
     """
 
     def __init__(self):
-        self.y_prob = None
-        self.y_true = None
-
+        self.y_prob = None #확률
+        self.y_true = None #사실
+        #(p-t)
     def forward(self, logits, y_true):
         """
         Args:
             logits: (batch_size, num_classes) 모델의 마지막 Affine 출력. 확률이 아닙니다.
+            num_classes 모델의 마지막 출력층에 뉴런(칸)을 몇 개 만들어야 하는
             y_true: (batch_size,) 정답 레이블. 0~9 정수입니다.
 
         Returns:
@@ -46,7 +47,7 @@ class SoftmaxWithLoss:
                gradient check(허용 상대 오차 1e-6)가 1e-5 수준의 오차로 실패할 수 있습니다.
 
         힌트: 정답 클래스 확률만 골라내려면 y_prob[np.arange(batch_size), y_true]를 씁니다.
-
+        #logits :신경망 출력 값
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
         logits_max = np.max(logits, axis=1, keepdims=True)

@@ -34,8 +34,10 @@ class Affine:
         self.W = W
         self.b = b
         self.x = None
+        # 행렬W가 있을때 그 가중치에 대한 기울기나 모멘텀 값을 저장할 빈 공간을 만들어두기
         self.dW = np.zeros_like(W)
         self.db = np.zeros_like(b)
+        #shape = None
 
     def forward(self, x):
         """
@@ -60,8 +62,8 @@ class Affine:
             dx: (batch_size, input_dim) 이 층의 입력에 대한 gradient
 
         Side effects:
-            self.dW: W와 같은 shape
-            self.db: b와 같은 shape
+            self.dW: W와 같은 shape W (784, 128)
+            self.db: b와 같은 shape b (128,)
 
         확인용 규칙:
             dW.shape == W.shape, db.shape == b.shape, dx.shape == x.shape

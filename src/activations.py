@@ -22,7 +22,7 @@ class ReLU:
 
     def __init__(self):
         self.mask = None
-
+        #temp = None
     def forward(self, x):
         """
         Args:
