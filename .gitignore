@@ -6,3 +6,9 @@ data/mnist.npz
 data/*.part
 .DS_Store
 .venv/
+
+ignore/
+.codex/
+graphify-out/
+.gitattributes
+AGENTS.md

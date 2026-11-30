@@ -33,13 +33,10 @@ class ReLU:
 
         주의: 입력 배열 x를 직접 수정하지 마세요. 복사한 배열을 수정해 반환합니다.
         """
-        # TODO 1: x <= 0 인 위치를 self.mask에 저장하세요. (backward에서 사용합니다)
-        # TODO 2: x를 복사한 뒤 mask 위치를 0으로 만들어 반환하세요.
-        self.mask = x <= 0 #0보다 작거나 같은 애들 True 그외 False 
-        #[True, False, True, False]
-        temp = x.copy() # [-2,3,-5,6]
-        temp[self.mask] = 0 #[0,3,0,6]
-        return temp
+        self.mask = x <= 0
+        out = x.copy()
+        out[self.mask] = 0
+        return out
 
     def backward(self, dout):
         """
@@ -51,7 +48,6 @@ class ReLU:
 
         생각해 볼 점: 왜 forward의 mask를 그대로 재사용할 수 있을까요?
         """
-        # TODO: forward에서 저장한 self.mask를 이용해 gradient가 흐를 위치만 남기세요.
-        dout[self.mask]= 0  #dout [10, 20, 30, 40] self.mask[True, False, True, False] 
-        dx = dout #[0,20,0,40]
+        dx = dout.copy()
+        dx[self.mask] = 0
         return dx

@@ -50,16 +50,30 @@ class SoftmaxWithLoss:
         #logits :신경망 출력 값
         검증: 모든 logits가 0이면 확률이 모두 1/10이므로 손실은 ln(10) = 2.3026 이 됩니다.
         """
-        # TODO: 위 1~4 순서대로 구현하세요.
-        bs = logits.shape[0]
-        c = np.max(logits,axis=1,keepdims=1)
-        exp_a = np.exp(logits - c)
-        sum_exp =np.sum(exp_a,axis=1,keepdims=1)
-        f = exp_a/sum_exp
-        self.y_prob = f
-        self.y_true = y_true   
-        x = np.clip(self.y_prob,1e-7,1.0) #log 0 막기
-        return -np.sum(np.log(x[np.arange(bs), self.y_true])) / bs
+        logits_max = np.max(logits, axis=1, keepdims=True)
+        shifted_logits = logits - logits_max
+
+        exp_logits = np.exp(shifted_logits)
+        exp_logits_sum = exp_logits.sum(axis=1, keepdims=True)
+        
+        self.y_prob = exp_logits / exp_logits_sum
+
+        self.y_true = y_true
+
+        batch_size = logits.shape[0]
+
+        img_prob = self.y_prob[np.arange(batch_size), y_true]
+
+        clipped_prob = np.clip(img_prob, 1e-7, 1.0)
+
+        log_prob = np.log(clipped_prob)
+
+        mean_log_prob = np.mean(log_prob)
+
+        cross_entropy = mean_log_prob * (-1)
+
+        return cross_entropy
+
 
     def backward(self):
         """
@@ -77,11 +91,7 @@ class SoftmaxWithLoss:
 
         검증: dx의 전체 합은 0에 가까워야 합니다. 왜 그런지 설명할 수 있어야 합니다.
         """
-        # TODO: 위 1~3 순서대로 구현하세요.
-        batch_size = logits.shape[0]
-        pr = self.y_prob.copy() # 확률
-        dx = (pr - )
-    
-
-
-        raise NotImplementedError("SoftmaxWithLoss.backward를 구현하세요.")
+        batch_size = self.y_prob.shape[0]
+        dx = self.y_prob.copy()
+        dx[np.arange(batch_size), self.y_true] -= 1
+        return dx / batch_size
