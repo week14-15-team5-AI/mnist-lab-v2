@@ -73,8 +73,6 @@
 
 ## Day 2 - 2026-11-28 · Backward와 chain rule
 
-> Day 2 구현은 Day 1 커밋(`094b087 day1 구현완료`)에 함께 포함되어 있습니다.
-
 ### 오늘 직접 구현한 것
 
 - `SoftmaxWithLoss.backward`: `y_prob`를 복사한 뒤 정답 위치에서 1을 빼고(`y_prob - one_hot`) batch_size로 나눔
